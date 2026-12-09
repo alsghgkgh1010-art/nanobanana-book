@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>달토끼 모모와 사라진 별의 숲 — 인터랙티브 동화책</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Serif+KR:wght@400;600;700&display=swap');
+
+    :root {
+      --bg-outer: #0b1120;
+      --paper-cream: #fdf8ec;
+      --ink-dark: #2c2623;
+      --accent-sky: #8ab8e6;
+      --accent-gold: #ffe28a;
+      --card-bg: rgba(17, 25, 46, 0.78);
+      --card-border: rgba(255, 234, 175, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at center, #141e36 0%, var(--bg-outer) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: 'Noto Serif KR', 'Malgun Gothic', serif;
+      color: #f8f5ec;
+    }
+
+    /* 16:9 대형 영상 녹화용 책 프레임 */
+    .book-wrapper {
+      position: relative;
+      width: min(96vw, calc(92vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      perspective: 2200px;
+      border-radius: 16px;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .book-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #101930;
+      transform-style: preserve-3d;
+    }
+
+    /* 책장 중앙 제본선 미세 음영 */
+    .book-stage::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      box-shadow: inset 0 0 48px rgba(7, 11, 22, 0.45);
+      border-radius: 16px;
+    }
+
+    /* 4개 패럴랙스 레이어 컨테이너 */
+    .parallax-scene {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      transition: filter 0.8s ease;
+    }
+
+    .layer {
+      position: absolute;
+      inset: -4%;
+      width: 108%;
+      height: 108%;
+      object-fit: cover;
+      pointer-events: none;
+      will-change: transform, filter;
+      transition: filter 0.8s ease;
+    }
+
+    .layer-01 { z-index: 1; }
+    .layer-02 { z-index: 2; }
+    .layer-04 { z-index: 3; transition: filter 0.6s ease; }
+    .layer-03 { z-index: 4; }
+
+    /* 장면 분위기 오버레이 & 반딧불/별빛 캔버스 */
+    .atmosphere-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      transition: background 0.9s ease, opacity 0.9s ease;
+      mix-blend-mode: screen;
+      opacity: 0.45;
+    }
+
+    #fxCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    /* 상단 장면 타이틀 & 페이지 표시 */
+    .top-hud {
+      position: absolute;
+      top: 2.6%;
+      left: 2.8%;
+      right: 2.8%;
+      z-index: 25;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .chapter-pill {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(15, 22, 42, 0.62);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 234, 175, 0.28);
+      font-size: clamp(13px, 1.25vw, 18px);
+      letter-spacing: 0.04em;
+      color: #fdeeb8;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+
+    .ending-badge {
+      display: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(255, 226, 138, 0.25), rgba(138, 184, 230, 0.25));
+      border: 1px solid rgba(255, 226, 138, 0.6);
+      color: #fff5d6;
+      font-size: clamp(13px, 1.25vw, 18px);
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+    }
+
+    .ending-badge.visible {
+      display: inline-block;
+      animation: fadePop 0.6s ease forwards;
+    }
+
+    /* 갈림길 선택 버튼 영역 */
+    .choices-container {
+      position: absolute;
+      left: 50%;
+      bottom: 24%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      gap: clamp(16px, 2.2vw, 32px);
+      width: min(86%, 980px);
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .choice-btn {
+      pointer-events: auto;
+      position: relative;
+      flex: 1;
+      max-width: 440px;
+      padding: clamp(14px, 1.5vw, 22px) clamp(20px, 2vw, 28px);
+      border-radius: 18px;
+      border: 1.5px solid rgba(255, 232, 163, 0.65);
+      background: linear-gradient(145deg, rgba(26, 39, 72, 0.88), rgba(16, 25, 48, 0.92));
+      backdrop-filter: blur(10px);
+      color: #fff9e6;
+      font-family: 'Noto Serif KR', serif;
+      font-size: clamp(15px, 1.4vw, 21px);
+      font-weight: 600;
+      line-height: 1.45;
+      cursor: pointer;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(24px) scale(0.95);
+      box-shadow:
+        0 12px 30px rgba(0, 0, 0, 0.45),
+        0 0 24px rgba(255, 226, 138, 0.22);
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+      overflow: hidden;
+    }
+
+    .choice-btn::before {
+      content: '✦';
+      display: inline-block;
+      margin-right: 8px;
+      color: var(--accent-gold);
+      animation: twinkle 1.6s infinite ease-in-out;
+    }
+
+    .choice-btn::after {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -60%;
+      width: 45%;
+      height: 200%;
+      background: linear-gradient(
+        115deg,
+        transparent 0%,
+        rgba(255, 240, 185, 0.28) 50%,
+        transparent 100%
+      );
+      transform: rotate(20deg);
+      animation: shimmerSweep 3.2s infinite ease-in-out;
+    }
+
+    .choice-btn.show {
+      animation: floatChoiceIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .choice-btn.show:nth-child(2) {
+      animation-delay: 0.16s;
+    }
+
+    .choice-btn:hover {
+      transform: translateY(-4px) scale(1.02);
+      border-color: #ffe9a3;
+      box-shadow:
+        0 16px 36px rgba(0, 0, 0, 0.55),
+        0 0 34px rgba(255, 226, 138, 0.48);
+    }
+
+    /* 하단 이야기 자막 카드 */
+    .story-bar {
+      position: absolute;
+      left: 3.5%;
+      right: 3.5%;
+      bottom: 3.4%;
+      z-index: 30;
+      padding: clamp(16px, 1.8vw, 26px) clamp(22px, 2.4vw, 34px);
+      border-radius: 18px;
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      cursor: pointer;
+    }
+
+    .story-text {
+      flex: 1;
+      font-size: clamp(16px, 1.65vw, 25px);
+      line-height: 1.6;
+      color: #fdf8ec;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      min-height: 1.6em;
+    }
+
+    .story-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      background: var(--accent-gold);
+      margin-left: 4px;
+      vertical-align: text-bottom;
+      animation: blink 0.85s infinite;
+    }
+
+    .action-btn {
+      flex-shrink: 0;
+      padding: clamp(10px, 1.1vw, 15px) clamp(18px, 1.8vw, 26px);
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 232, 163, 0.7);
+      background: linear-gradient(135deg, rgba(138, 184, 230, 0.25), rgba(255, 226, 138, 0.22));
+      color: #fff6d9;
+      font-family: 'Noto Serif KR', serif;
+      font-size: clamp(14px, 1.25vw, 19px);
+      font-weight: 700;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 0.35s ease, transform 0.35s ease, background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .action-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .action-btn:hover {
+      background: linear-gradient(135deg, rgba(138, 184, 230, 0.42), rgba(255, 226, 138, 0.38));
+      box-shadow: 0 0 20px rgba(255, 226, 138, 0.35);
+      transform: translateY(-2px);
+    }
+
+    /* 종이책 페이지 넘김 오버레이 */
+    .page-flip-sheet {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      pointer-events: none;
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      opacity: 0;
+      border-radius: 16px;
+      background: linear-gradient(
+        90deg,
+        rgba(232, 222, 198, 0.96) 0%,
+        rgba(253, 248, 236, 0.98) 12%,
+        rgba(245, 238, 220, 0.94) 85%,
+        rgba(205, 194, 170, 0.96) 100%
+      );
+      box-shadow:
+        -18px 0 45px rgba(0, 0, 0, 0.55),
+        inset 12px 0 30px rgba(0, 0, 0, 0.12);
+    }
+
+    .page-flip-sheet.turning {
+      animation: paperTurn 0.82s cubic-bezier(0.645, 0.045, 0.355, 1) forwards;
+    }
+
+    @keyframes paperTurn {
+      0% {
+        opacity: 0.95;
+        transform: rotateY(0deg) skewY(0deg);
+        box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
+      }
+      45% {
+        opacity: 1;
+        transform: rotateY(-78deg) skewY(-1.8deg) scaleX(0.96);
+        box-shadow: -34px 0 70px rgba(0, 0, 0, 0.65);
+      }
+      100% {
+        opacity: 0;
+        transform: rotateY(-120deg) skewY(0deg);
+        box-shadow: -10px 0 20px rgba(0, 0, 0, 0.1);
+      }
+    }
+
+    @keyframes floatChoiceIn {
+      0% {
+        opacity: 0;
+        transform: translateY(28px) scale(0.92);
+      }
+      65% {
+        opacity: 1;
+        transform: translateY(-4px) scale(1.02);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.6; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.25); }
+    }
+
+    @keyframes shimmerSweep {
+      0% { left: -60%; }
+      45%, 100% { left: 130%; }
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    @keyframes fadePop {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+  </style>
+</head>
+<body>
+  <div class="book-wrapper">
+    <div class="book-stage" id="bookStage">
+      <!-- 4-Layer 패럴랙스 무대 -->
+      <div class="parallax-scene" id="parallaxScene">
+        <img id="layer01" class="layer layer-01" alt="layer_01: 하늘과 달" />
+        <img id="layer02" class="layer layer-02" alt="layer_02: 나무와 반딧불" />
+        <img id="layer04" class="layer layer-04" alt="layer_04: 모모" />
+        <img id="layer03" class="layer layer-03" alt="layer_03: 앞쪽 고사리 잎" />
+        <div class="atmosphere-overlay" id="atmosphereOverlay"></div>
+        <canvas id="fxCanvas"></canvas>
+      </div>
+
+      <!-- 상단 챕터/결말 배지 -->
+      <div class="top-hud">
+        <div class="chapter-pill" id="chapterTitle">장면 1 · 별이 사라진 밤의 숲</div>
+        <div class="ending-badge" id="endingBadge">결말</div>
+      </div>
+
+      <!-- 갈림길 선택지 2개 -->
+      <div class="choices-container" id="choicesContainer"></div>
+
+      <!-- 하단 타자기 이야기 자막 -->
+      <div class="story-bar" id="storyBar">
+        <div class="story-text">
+          <span id="typedText"></span><span class="story-cursor" id="textCursor"></span>
+        </div>
+        <button class="action-btn" id="actionBtn" type="button">다음 장 ▶</button>
+      </div>
+
+      <!-- 종이책 넘김 효과 레이어 -->
+      <div class="page-flip-sheet" id="pageFlipSheet"></div>
+    </div>
+  </div>
+
+  <script>
+    // scenes/ 폴더 레이어 경로 (layer_01 ~ layer_04)
+    const BASE_LAYERS = {
+      layer_01: 'assets/scenes/scene_01_layers/layer_01_sky_moon.png',
+      layer_02: 'assets/scenes/scene_01_layers/layer_02_trees_fireflies.png',
+      layer_03: 'assets/scenes/scene_01_layers/layer_03_foreground_ferns.png',
+      layer_04: 'assets/scenes/scene_01_layers/layer_04_momo.png'
+    };
+
+    // 갈림길 동화책 스토리 데이터
+    const STORY_NODES = {
+      scene_1: {
+        title: '장면 1 · 별이 사라진 밤의 숲',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 62% 28%, rgba(255, 243, 196, 0.12), transparent 60%)',
+        fxMode: 'fireflies',
+        momoFilter: 'none',
+        text: '보름달만 덩그러니 뜬 남색 밤하늘 아래, 달토끼 모모는 별이 모두 사라져 버린 고요한 밤의 숲을 걷고 있었어요.',
+        next: 'crossroad_1'
+      },
+      crossroad_1: {
+        title: '장면 2 · 빛의 갈림길',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 50% 48%, rgba(255, 224, 125, 0.2), transparent 65%)',
+        fxMode: 'fireflies_bright',
+        momoFilter: 'drop-shadow(0 0 12px rgba(255, 232, 160, 0.35))',
+        text: '숲길 한가운데서 반딧불이들이 두 갈래 길 위에서 반짝였어요. 모모는 잠시 멈춰 서서 어느 길로 갈지 귀를 쫑긋 세웠어요.',
+        choices: [
+          { label: '반딧불이 무리를 따라 숲 안쪽으로 들어간다', target: 'scene_3a' },
+          { label: '달빛이 비치는 고사리 언덕 너머로 걸어간다', target: 'scene_3b' }
+        ]
+      },
+      scene_3a: {
+        title: '장면 3A · 속삭이는 고목',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 30% 45%, rgba(168, 220, 255, 0.16), rgba(255, 218, 130, 0.14) 55%, transparent 80%)',
+        fxMode: 'fireflies_bright',
+        momoFilter: 'drop-shadow(0 0 10px rgba(173, 216, 255, 0.4))',
+        text: '반딧불이를 따라가자 커다란 고목 아래에 작은 별빛 종과 이슬이 맺힌 푸른 고사리 잎이 나란히 놓여 있었어요.',
+        choices: [
+          { label: '작은 별빛 종을 조심스레 울려 본다', target: 'ending_1' },
+          { label: '이슬 맺힌 고사리 잎을 살짝 어루만진다', target: 'ending_2' }
+        ]
+      },
+      scene_3b: {
+        title: '장면 3B · 달빛 거울 언덕',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 63% 24%, rgba(185, 220, 255, 0.28), transparent 65%)',
+        fxMode: 'moonbeams',
+        momoFilter: 'drop-shadow(0 0 14px rgba(190, 225, 255, 0.5))',
+        text: '고사리 잎 사이를 헤치고 나아가자, 하늘의 보름달이 고요한 밤안개 위로 은빛 물결처럼 내려앉고 있었어요.',
+        next: 'ending_3'
+      },
+      ending_1: {
+        title: '결말 1 · 별빛이 돌아온 밤하늘',
+        isEnding: true,
+        endingLabel: 'HAPPY ENDING 1',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 50% 25%, rgba(255, 240, 175, 0.34), rgba(138, 184, 230, 0.16) 65%, transparent)',
+        fxMode: 'stars_return',
+        momoFilter: 'drop-shadow(0 0 18px rgba(255, 236, 170, 0.6))',
+        text: '딸랑, 맑은 종소리가 밤의 숲에 퍼지자 잠들어 있던 별들이 하나둘 남색 밤하늘로 떠올라 모모의 귀 끝을 따뜻하게 비추었어요.'
+      },
+      ending_2: {
+        title: '결말 2 · 반딧불이 작은 음악회',
+        isEnding: true,
+        endingLabel: 'HAPPY ENDING 2',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 50% 55%, rgba(255, 218, 115, 0.36), transparent 72%)',
+        fxMode: 'festival',
+        momoFilter: 'drop-shadow(0 0 18px rgba(255, 215, 110, 0.65))',
+        text: '고사리 잎에서 톡 떨어진 이슬방울에 맞춰 수백 마리 반딧불이가 황금빛 춤을 추었고, 모모는 숲속의 가장 따뜻한 밤을 선물받았어요.'
+      },
+      ending_3: {
+        title: '결말 3 · 목도리에 담긴 은하수',
+        isEnding: true,
+        endingLabel: 'HAPPY ENDING 3',
+        layers: BASE_LAYERS,
+        mood: 'radial-gradient(circle at 55% 40%, rgba(155, 205, 255, 0.34), rgba(255, 244, 205, 0.14) 68%, transparent)',
+        fxMode: 'milkyway',
+        momoFilter: 'drop-shadow(0 0 20px rgba(150, 205, 255, 0.72))',
+        text: '보름달 빛이 모모의 하늘색 목도리에 스며들어 작은 은하수처럼 반짝였고, 모모는 사라진 별들의 노래를 가슴에 안고 집으로 돌아갔어요.'
+      }
+    };
+
+    // DOM 참조
+    const bookStage = document.getElementById('bookStage');
+    const layer01 = document.getElementById('layer01');
+    const layer02 = document.getElementById('layer02');
+    const layer03 = document.getElementById('layer03');
+    const layer04 = document.getElementById('layer04');
+    const atmosphereOverlay = document.getElementById('atmosphereOverlay');
+    const chapterTitle = document.getElementById('chapterTitle');
+    const endingBadge = document.getElementById('endingBadge');
+    const choicesContainer = document.getElementById('choicesContainer');
+    const storyBar = document.getElementById('storyBar');
+    const typedText = document.getElementById('typedText');
+    const textCursor = document.getElementById('textCursor');
+    const actionBtn = document.getElementById('actionBtn');
+    const pageFlipSheet = document.getElementById('pageFlipSheet');
+    const fxCanvas = document.getElementById('fxCanvas');
+    const fxCtx = fxCanvas.getContext('2d');
+
+    let currentNodeId = 'scene_1';
+    let typingTimer = null;
+    let isTyping = false;
+    let fullText = '';
+    let isFlipping = false;
+
+    // ---------------------------------------------------------
+    // 1. 마우스 패럴랙스 (bg 조금, mid 중간, momo & fg 많이)
+    // ---------------------------------------------------------
+    let targetX = 0, targetY = 0;
+    let currentX = 0, currentY = 0;
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = bookStage.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      targetX = Math.max(-1, Math.min(1, nx));
+      targetY = Math.max(-1, Math.min(1, ny));
+    });
+
+    window.addEventListener('mouseleave', () => {
+      targetX = 0;
+      targetY = 0;
+    });
+
+    function animateParallax() {
+      currentX += (targetX - currentX) * 0.08;
+      currentY += (targetY - currentY) * 0.08;
+
+      // 이동량 차등 적용 (입체감: layer_01 조금, layer_02 중간, layer_03 & layer_04 많이)
+      layer01.style.transform = `translate3d(${-currentX * 8}px, ${-currentY * 6}px, 0) scale(1.03)`;
+      layer02.style.transform = `translate3d(${-currentX * 22}px, ${-currentY * 14}px, 0) scale(1.04)`;
+      layer04.style.transform = `translate3d(${-currentX * 40}px, ${-currentY * 22}px, 0) scale(1.05)`;
+      layer03.style.transform = `translate3d(${-currentX * 56}px, ${-currentY * 28}px, 0) scale(1.06)`;
+
+      requestAnimationFrame(animateParallax);
+    }
+    requestAnimationFrame(animateParallax);
+
+    // ---------------------------------------------------------
+    // 2. 반딧불 & 별빛 파티클 캔버스
+    // ---------------------------------------------------------
+    let fxMode = 'fireflies';
+    const particles = Array.from({ length: 48 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.5 + Math.random() * 3.2,
+      vx: (Math.random() - 0.5) * 0.0005,
+      vy: (Math.random() - 0.5) * 0.0004,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    function resizeFxCanvas() {
+      fxCanvas.width = fxCanvas.clientWidth * window.devicePixelRatio;
+      fxCanvas.height = fxCanvas.clientHeight * window.devicePixelRatio;
+    }
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function renderParticles(time) {
+      const w = fxCanvas.width;
+      const h = fxCanvas.height;
+      fxCtx.clearRect(0, 0, w, h);
+
+      const isStarMode = fxMode === 'stars_return' || fxMode === 'milkyway';
+      const isFestival = fxMode === 'festival' || fxMode === 'fireflies_bright';
+      const count = isFestival ? 48 : 30;
+
+      for (let i = 0; i < count; i++) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = 1;
+        if (p.x > 1) p.x = 0;
+        if (p.y < 0) p.y = 1;
+        if (p.y > 1) p.y = 0;
+
+        const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 0.0025 + p.phase));
+        const px = p.x * w;
+        const py = (isStarMode && i % 2 === 0) ? (p.y * 0.52 * h) : (0.18 * h + p.y * 0.72 * h);
+        const radius = p.r * window.devicePixelRatio * (isFestival ? 1.35 : 1);
+
+        const grad = fxCtx.createRadialGradient(px, py, 0, px, py, radius * 3.5);
+        if (isStarMode && i % 2 === 0) {
+          grad.addColorStop(0, `rgba(255, 252, 230, ${0.95 * pulse})`);
+          grad.addColorStop(0.5, `rgba(175, 215, 255, ${0.45 * pulse})`);
+          grad.addColorStop(1, 'rgba(175, 215, 255, 0)');
+        } else {
+          grad.addColorStop(0, `rgba(255, 244, 175, ${0.95 * pulse})`);
+          grad.addColorStop(0.45, `rgba(255, 206, 86, ${0.45 * pulse})`);
+          grad.addColorStop(1, 'rgba(255, 206, 86, 0)');
+        }
+
+        fxCtx.fillStyle = grad;
+        fxCtx.beginPath();
+        fxCtx.arc(px, py, radius * 3.5, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      requestAnimationFrame(renderParticles);
+    }
+    requestAnimationFrame(renderParticles);
+
+    // ---------------------------------------------------------
+    // 3. 타자기 텍스트 & 선택지/결말 UI 제어
+    // ---------------------------------------------------------
+    function onTypingComplete(node) {
+      isTyping = false;
+      textCursor.style.display = 'none';
+
+      if (node.choices && node.choices.length > 0) {
+        choicesContainer.innerHTML = '';
+        node.choices.forEach((choice) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'choice-btn';
+          btn.textContent = choice.label;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            goToNode(choice.target);
+          });
+          choicesContainer.appendChild(btn);
+          requestAnimationFrame(() => btn.classList.add('show'));
+        });
+      } else if (node.isEnding) {
+        actionBtn.textContent = '처음으로 ↺';
+        actionBtn.classList.add('visible');
+      } else if (node.next) {
+        actionBtn.textContent = '다음 장 ▶';
+        actionBtn.classList.add('visible');
+      }
+    }
+
+    function startTyping(node) {
+      clearInterval(typingTimer);
+      fullText = node.text;
+      typedText.textContent = '';
+      textCursor.style.display = 'inline-block';
+      isTyping = true;
+
+      let idx = 0;
+      typingTimer = setInterval(() => {
+        idx++;
+        typedText.textContent = fullText.slice(0, idx);
+        if (idx >= fullText.length) {
+          clearInterval(typingTimer);
+          onTypingComplete(node);
+        }
+      }, 36);
+    }
+
+    function finishTypingImmediately() {
+      if (!isTyping) return;
+      clearInterval(typingTimer);
+      typedText.textContent = fullText;
+      onTypingComplete(STORY_NODES[currentNodeId]);
+    }
+
+    // ---------------------------------------------------------
+    // 4. 장면 렌더링 & 종이책 넘김 애니메이션
+    // ---------------------------------------------------------
+    function applyNode(nodeId) {
+      currentNodeId = nodeId;
+      const node = STORY_NODES[nodeId];
+
+      layer01.src = node.layers.layer_01;
+      layer02.src = node.layers.layer_02;
+      layer03.src = node.layers.layer_03;
+      layer04.src = node.layers.layer_04;
+      layer04.style.filter = node.momoFilter || 'none';
+
+      atmosphereOverlay.style.background = node.mood || 'transparent';
+      fxMode = node.fxMode || 'fireflies';
+
+      chapterTitle.textContent = node.title;
+      if (node.isEnding) {
+        endingBadge.textContent = node.endingLabel || '결말';
+        endingBadge.classList.add('visible');
+      } else {
+        endingBadge.classList.remove('visible');
+      }
+
+      choicesContainer.innerHTML = '';
+      actionBtn.classList.remove('visible');
+      startTyping(node);
+    }
+
+    function goToNode(targetId) {
+      if (isFlipping) return;
+      isFlipping = true;
+      clearInterval(typingTimer);
+
+      pageFlipSheet.classList.remove('turning');
+      void pageFlipSheet.offsetWidth; // reflow로 애니메이션 재시작
+      pageFlipSheet.classList.add('turning');
+
+      // 책장이 반쯤 넘어간 시점에 다음 장면 내용 교체
+      setTimeout(() => {
+        applyNode(targetId);
+      }, 280);
+
+      setTimeout(() => {
+        pageFlipSheet.classList.remove('turning');
+        isFlipping = false;
+      }, 840);
+    }
+
+    // 이벤트 연결
+    storyBar.addEventListener('click', () => {
+      if (isTyping) {
+        finishTypingImmediately();
+        return;
+      }
+      const node = STORY_NODES[currentNodeId];
+      if (node.next) {
+        goToNode(node.next);
+      }
+    });
+
+    actionBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const node = STORY_NODES[currentNodeId];
+      if (node.isEnding) {
+        goToNode('scene_1');
+      } else if (node.next) {
+        goToNode(node.next);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        if (isTyping) {
+          finishTypingImmediately();
+        } else {
+          const node = STORY_NODES[currentNodeId];
+          if (node.next) goToNode(node.next);
+          else if (node.isEnding) goToNode('scene_1');
+        }
+      }
+    });
+
+    // 첫 장면 시작
+    applyNode('scene_1');
+  </script>
+</body>
+</html>
